@@ -1,0 +1,146 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using SmartAttendance.Application.Dtos.MasterData
+@using SmartAttendance.Application.Dtos.Student.Attendance
+@using SmartAttendance.Application.Helpers
+@using SmartAttendance.Application.Repositories.MasterData
+@using SmartAttendance.Application.Repositories.Student.Attendance
+@using SmartAttendance.Infrastructure.Enums
+@using SmartAttendance.Portal.Components.Share
+@inject IAttendanceRepository AttendanceRepository
+@inject IMasterDataRepository MasterDataRepository
+
+<h3>Attendance Dashboard</h3>
+
+<div class="row mb-3">
+    <div class="col-md-3">
+        <label class="form-label">Date</label>
+        <InputDate @bind-Value="SelectedDate" class="form-control" />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Shift</label>
+        <select class="form-select" @bind="SelectedShiftString">
+            <option value="">All</option>
+            <option value="Morning">Morning</option>
+            <option value="Afternoon">Afternoon</option>
+            <option value="Evening">Evening</option>
+        </select>
+    </div>
+    
+    <div class="col-md-3">
+        <label class="form-label">Classroom</label>
+        <select class="form-select" @bind="Filter.ClassroomId">
+            <option value="">-- All Classrooms --</option>
+            @foreach (var c in Classrooms)
+            {
+                <option value="@c.Id">@c.Name</option>
+            }
+        </select>
+    </div>
+
+    <div class="col-md-3 d-flex align-items-end">
+        <button class="btn btn-primary me-2" @onclick="LoadDashboardAsync">
+            Refresh
+        </button>
+    </div>
+</div>
+
+@if (_dashboard is null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="row mb-3">
+        <DashboardCard Title="Total Enrollments"
+                       Value="@_dashboard.Overview.TotalEnrollments"
+                       CssClass="text-bg-light" />
+        <DashboardCard Title="Present"
+                       Value="@_dashboard.Overview.PresentCount"
+                       CssClass="text-bg-success" />
+        <DashboardCard Title="Absent"
+                       Value="@_dashboard.Overview.AbsentCount"
+                       CssClass="text-bg-danger" />
+        <DashboardCard Title="No Check-out"
+                       Value="@_dashboard.Overview.CheckInOnlyCount"
+                       CssClass="text-bg-warning" />
+    </div>
+
+
+    <table class="table table-striped table-sm">
+        <thead>
+        <tr>
+            <th>Class</th>
+            <th>Student Code</th>
+            <th>Student Name</th>
+            <th>Shift</th>
+            <th>Check-In</th>
+            <th>Check-Out</th>
+            <th>Status</th>
+            <th>Note</th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach (var row in _dashboard.Rows)
+        {
+            <tr>
+                <td>@row.ClassroomName</td>
+                <td>@row.StudentCode</td>
+                <td>@row.StudentName</td>
+                <td>@row.Shift</td>
+                <td>@(row.CheckInAt.HasValue ? TimeZoneHelper.ToLocalTime(row.CheckInAt.Value).ToString("MM/dd/yyyy HH:mm") : "-")</td>
+                <td>@(row.CheckOutAt.HasValue ? TimeZoneHelper.ToLocalTime(row.CheckOutAt.Value).ToString("MM/dd/yyyy HH:mm") : "-")</td>
+                <td>
+                    @if (row.IsPresent)
+                    {
+                        <span class="badge bg-success">Present</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-danger">Absent</span>
+                    }
+                </td>
+                <td>
+                    @if (row.IsLate)
+                    {
+                        <span class="badge bg-warning text-dark me-1">Late</span>
+                    }
+                    @if (row.IsEarlyLeave)
+                    {
+                        <span class="badge bg-warning text-dark me-1">Early Leave</span>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    private AttendanceDashboardResultDto? _dashboard;
+
+    private DateTime SelectedDate { get; set; } = DateTime.UtcNow.AddHours(7);
+    private string? SelectedShiftString { get; set; } = "Morning";
+    private List<ClassroomDto> Classrooms { get; set; } = new();
+    private DashboardFilterDto Filter { get; set; } = new();
+    protected override async Task OnInitializedAsync()
+    {
+        Classrooms = (await MasterDataRepository.GetAllClassroomsAsync()).ToList();
+        await LoadDashboardAsync();
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        Filter.DateRegister = DateOnly.FromDateTime(SelectedDate);
+
+        Filter.AttendanceShift = SelectedShiftString switch
+        {
+            "Morning" => AttendanceShift.Morning,
+            "Afternoon" => AttendanceShift.Afternoon,
+            "Evening" => AttendanceShift.Evening,
+            _ => null
+        };
+
+        _dashboard = await AttendanceRepository.GetDashboardAsync(Filter);
+    }
+}

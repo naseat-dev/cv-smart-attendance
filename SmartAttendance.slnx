@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="note.txt" />
+  </Folder>
+  <Project Path="SmartAttendance.Application/SmartAttendance.Application.csproj" Id="18931813-7489-48a3-ae97-18b2a421b2d1" />
+  <Project Path="SmartAttendance.Infrastrucure/SmartAttendance.Infrastructure.csproj" Id="3d953642-4c40-4c53-87df-408466f6daed" />
+  <Project Path="SmartAttendance.Portal/SmartAttendance.Portal.csproj" />
+</Solution>

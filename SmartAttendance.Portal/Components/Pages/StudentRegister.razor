@@ -1,0 +1,516 @@
+﻿@page "/student-register"
+@page "/student-register/{StudentId:int}"
+@rendermode InteractiveServer
+@using System.IO
+@using System.Threading
+@using SmartAttendance.Application.Dtos.MasterData
+@using SmartAttendance.Application.Dtos.Student
+@using SmartAttendance.Application.Repositories.MasterData
+@using SmartAttendance.Application.Repositories.Student
+@using SmartAttendance.Infrastructure.Enums
+@inject IStudentRepository StudentRepository
+@inject IMasterDataRepository MasterDataRepository
+@inject IJSRuntime Js
+@implements IAsyncDisposable
+
+<h3 class="mb-3">Student Registration</h3>
+
+<EditForm Model="StudentModel" OnValidSubmit="SaveStudent">
+    <DataAnnotationsValidator/>
+    <ValidationSummary/>
+
+    <div class="row">
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Grade</label>
+            <InputSelect class="form-select" @bind-Value="SelectedGradeId">
+                <option value="">-- Select Grade --</option>
+                @foreach (var grade in Grades)
+                {
+                    <option value="@grade.Id">@grade.Name</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => SelectedGradeId)"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Classroom</label>
+            <InputSelect class="form-select" @bind-Value="StudentModel.ClassroomId">
+                <option value="">-- Select Classroom --</option>
+                @foreach (var classroom in Classrooms.Where(c => c.GradeId == SelectedGradeId))
+                {
+                    <option value="@classroom.Id">@classroom.Name</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => StudentModel.ClassroomId)"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Academic Year</label>
+            <InputSelect class="form-select" @bind-Value="StudentModel.AcademicYearId">
+                <option value="">-- Select Academic Year --</option>
+                @foreach (var year in AcademicYears)
+                {
+                    <option value="@year.Id">@year.Year</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => StudentModel.AcademicYearId)"/>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Student Code</label>
+            <InputText disabled="@IsEditMode" class="form-control" @bind-Value="StudentModel.Code"/>
+            <ValidationMessage For="@(() => StudentModel.Code)"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">First Name</label>
+            <InputText class="form-control" @bind-Value="StudentModel.FirstName"/>
+            <ValidationMessage For="@(() => StudentModel.FirstName)"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Last Name</label>
+            <InputText class="form-control" @bind-Value="StudentModel.LastName"/>
+            <ValidationMessage For="@(() => StudentModel.LastName)"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label d-block">Gender</label>
+            <InputRadioGroup TValue="Gender" @bind-Value="StudentModel.Gender">
+                <div class="form-check form-check-inline">
+                    <InputRadio TValue="Gender" Value="Gender.Male" class="form-check-input"/>
+                    <label class="form-check-label">Male</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <InputRadio TValue="Gender" Value="Gender.Female" class="form-check-input"/>
+                    <label class="form-check-label">Female</label>
+                </div>
+            </InputRadioGroup>
+            <ValidationMessage For="@(() => StudentModel.Gender)"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Phone</label>
+            <InputText class="form-control" @bind-Value="StudentModel.Phone"/>
+        </div>
+
+        <div class="col-lg-4 col-12 mb-3">
+            <label class="form-label">Email</label>
+            <InputText class="form-control" @bind-Value="StudentModel.Email"/>
+            <ValidationMessage For="@(() => StudentModel.Email)"/>
+        </div>
+
+        <div class="col-lg-6 col-12 mb-3">
+            <label class="form-label">Date of Birth</label>
+            <InputDate class="form-control" @bind-Value="DateOfBirthHelper"/>
+        </div>
+
+        <div class="col-lg-6 col-12 mb-3">
+            <label class="form-label">Address</label>
+            <InputText class="form-control" @bind-Value="StudentModel.Address"/>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-lg-6 col-12 mb-3">
+            <label class="form-label">Camera Preview</label>
+            <video id="video" autoplay muted style="width:100%; max-height:300px;"></video>
+            <canvas id="canvas" style="display:none;"></canvas>
+
+            <div class="mt-2">
+                <button type="button"
+                        class="btn btn-primary btn-sm me-2"
+                        @onclick="StartCamera"
+                        disabled="@_cameraRunning">
+                    Start Camera
+                </button>
+
+                <button type="button"
+                        class="btn btn-warning btn-sm me-2"
+                        @onclick="CaptureFrame"
+                        disabled="@(!_cameraRunning)">
+                    Capture
+                </button>
+
+                <button type="button"
+                        class="btn btn-secondary btn-sm"
+                        @onclick="StopCamera"
+                        disabled="@(!_cameraRunning)">
+                    Stop Camera
+                </button>
+            </div>
+        </div>
+
+        <div class="col-lg-6 col-12 mb-3">
+            <label class="form-label">Upload Photos</label>
+            <InputFile OnChange="OnImageUpload" multiple accept="image/*"/>
+            <small class="text-muted d-block">
+                You can capture from camera and/or upload multiple photos.
+            </small>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-12">
+            <label class="form-label">Selected Photos (@_photoDataUrls.Count)</label>
+
+            @if (_photoDataUrls.Count == 0)
+            {
+                <div class="alert alert-info p-2">
+                    No photos selected yet. Capture from camera or upload from files.
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var photo in _photoDataUrls)
+                    {
+                        <div class="position-relative" style="width:120px;">
+                            <img src="@photo"
+                                 class="img-thumbnail"
+                                 style="width:120px; height:120px; object-fit:cover;"/>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-danger position-absolute top-0 end-0"
+                                    style="padding:0.1rem 0.25rem;"
+                                    @onclick="() => RemovePhoto(photo)">
+                                ✕
+                            </button>
+                        </div>
+                    }
+                </div>
+
+                <button type="button"
+                        class="btn btn-outline-danger btn-sm mt-2"
+                        @onclick="ClearPhotos">
+                    Clear All Photos
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-lg-6 col-12 d-flex gap-2 flex-wrap">
+            <button type="submit"
+                    class="btn btn-success"
+                    disabled="@(!CanSave || _isProcessing)">
+                @if (_isProcessing)
+                {
+                    <span class="spinner-border spinner-border-sm me-1"></span>
+                    <span>Saving...</span>
+                }
+                else
+                {
+                    <span>Confirm &amp; Save</span>
+                }
+            </button>
+
+
+            <button type="button"
+                    class="btn btn-secondary"
+                    @onclick="ResetForm">
+                Reset Form
+            </button>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-lg-6 col-12">
+            <div class="@GetStatusClass() p-2 rounded">@_statusMessage</div>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    private string? _statusMessage = "Idle";
+    private bool _cameraRunning;
+    private bool _isProcessing;
+    private readonly List<string> _photoDataUrls = new();
+    private StudentDto StudentModel { get; set; } = new();
+    private DateTime DateOfBirthHelper { get; set; } = DateTime.Today;
+    private List<GradeDto> Grades { get; set; } = new();
+    private List<ClassroomDto> Classrooms { get; set; } = new();
+    private List<AcademicYearDto> AcademicYears { get; set; } = new();
+    private int _selectedGradeId;
+
+    [Parameter]
+    public int? StudentId { get; set; }
+    private bool IsEditMode => StudentId.HasValue;
+
+
+    private int SelectedGradeId
+    {
+        get => _selectedGradeId;
+        set
+        {
+            if (_selectedGradeId == value) return;
+            _selectedGradeId = value;
+            StudentModel.ClassroomId = 0;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Grades = (await MasterDataRepository.GetAllGradesAsync()).ToList();
+        Classrooms = (await MasterDataRepository.GetAllClassroomsAsync()).ToList();
+        AcademicYears = (await MasterDataRepository.GetAllAcademicYearsAsync()).ToList();
+        if (StudentId.HasValue)
+        {
+            await LoadStudentForEdit(StudentId.Value);
+        }
+    }
+
+    private bool CanSave => (!IsEditMode && _photoDataUrls.Any()) || IsEditMode;
+
+
+    private async Task LoadStudentForEdit(int id)
+    {
+        var dto = await StudentRepository.GetByIdAsync(id);
+
+        if (dto.Data is null)
+        {
+            _statusMessage = "❌ Student not found.";
+            return;
+        }
+        var studentInfo = dto.Data;
+        StudentModel = new StudentDto
+        {
+            FirstName = studentInfo.FirstName,
+            LastName = studentInfo.LastName,
+            Code = studentInfo.Code,
+            Address = studentInfo.Address,
+            Email = studentInfo.Email,
+            Phone = studentInfo.Phone,
+            DateOfBirth = studentInfo.DateOfBirth,
+            Gender = studentInfo.Gender,
+            AcademicYearId = studentInfo.AcademicYearId,
+            ClassroomId = studentInfo.ClassroomId
+        };
+
+        // Set grade based on classroom
+        var classroom = Classrooms.FirstOrDefault(c => c.Id == StudentModel.ClassroomId);
+        _selectedGradeId = classroom?.GradeId ?? 0;
+        // Map DateOnly -> DateTime for InputDate
+        if (StudentModel.DateOfBirth != default)
+        {
+            DateOfBirthHelper = new DateTime(StudentModel.DateOfBirth.Year, StudentModel.DateOfBirth.Month, StudentModel.DateOfBirth.Day);
+        }
+
+        if (StudentModel.ProfileImage is not null && StudentModel.ProfileImage.Length > 0)
+        {
+            var base64 = Convert.ToBase64String(StudentModel.ProfileImage);
+            _photoDataUrls.Clear();
+            _photoDataUrls.Add($"data:image/jpeg;base64,{base64}");
+        }
+
+        _statusMessage = "Editing existing student.";
+    }
+
+
+    private async Task StartCamera()
+    {
+        if (_cameraRunning) return;
+        try
+        {
+            await Js.InvokeVoidAsync("faceRegister.start");
+            _cameraRunning = true;
+            _statusMessage = "Camera started.";
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error starting camera: " + ex);
+            _statusMessage = "❌ Unable to start camera.";
+        }
+    }
+
+    private async Task StopCamera()
+    {
+        if (!_cameraRunning) return;
+        try
+        {
+            await Js.InvokeVoidAsync("faceRegister.stop");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error stopping camera: " + ex);
+        }
+        _cameraRunning = false;
+        _statusMessage = "Camera stopped.";
+    }
+
+    private async Task CaptureFrame()
+    {
+        if (!_cameraRunning) return;
+        try
+        {
+            var dataUrl = await Js.InvokeAsync<string>("faceRegister.captureSingleFrame");
+            if (!string.IsNullOrWhiteSpace(dataUrl))
+            {
+                _photoDataUrls.Add(dataUrl);
+                _statusMessage = $"Captured {_photoDataUrls.Count} photo(s).";
+            }
+            else
+            {
+                _statusMessage = "❌ Failed to capture frame.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error capturing frame: " + ex);
+            _statusMessage = "❌ Error capturing frame.";
+        }
+    }
+
+    private async Task OnImageUpload(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            const long maxFileSize = 5 * 1024 * 1024; // 5MB per file
+
+            foreach (var file in e.GetMultipleFiles())
+            {
+                if (file.Size > maxFileSize)
+                {
+                    _statusMessage = "⚠ One of the files exceeds 5 MB limit and was skipped.";
+                    continue;
+                }
+
+                await using var ms = new MemoryStream();
+                await file.OpenReadStream(maxFileSize).CopyToAsync(ms);
+                var bytes = ms.ToArray();
+                var base64 = Convert.ToBase64String(bytes);
+                var dataUrl = $"data:{file.ContentType};base64,{base64}";
+
+                _photoDataUrls.Add(dataUrl);
+            }
+
+            if (_photoDataUrls.Count > 0)
+            {
+                _statusMessage = $"Selected {_photoDataUrls.Count} photo(s).";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error uploading file(s): " + ex);
+            _statusMessage = "❌ Error uploading file(s).";
+        }
+    }
+
+    private void RemovePhoto(string dataUrl)
+    {
+        _photoDataUrls.Remove(dataUrl);
+        _statusMessage = _photoDataUrls.Count == 0
+            ? "All photos removed."
+            : $"Remaining {_photoDataUrls.Count} photo(s).";
+    }
+
+    private void ClearPhotos()
+    {
+        _photoDataUrls.Clear();
+        _statusMessage = "All photos cleared.";
+    }
+
+    private async Task SaveStudent()
+    {
+        if (_isProcessing)
+            return;
+
+        var isNew = !IsEditMode;
+        if (isNew && !_photoDataUrls.Any())
+        {
+            _statusMessage = "⚠ Please capture or upload at least one photo.";
+            return;
+        }
+
+        _isProcessing = true;
+        _statusMessage = isNew ? "Saving new student..." : "Updating student...";
+
+        try
+        {
+            StudentModel.DateOfBirth = DateOnly.FromDateTime(DateOfBirthHelper);
+
+            if (_photoDataUrls.Any())
+            {
+                var allImagesBytes = new List<byte[]>();
+
+                foreach (var dataUrl in _photoDataUrls)
+                {
+                    var parts = dataUrl.Split(',');
+                    var base64 = parts.Length == 2 ? parts[1] : dataUrl;
+                    allImagesBytes.Add(Convert.FromBase64String(base64));
+                }
+
+                StudentModel.ProfileImage = allImagesBytes.First();
+                StudentModel.FaceImages = allImagesBytes;
+            }
+
+            var result = await StudentRepository.SaveAsync(StudentModel, CancellationToken.None);
+
+            if (result.Succeeded)
+            {
+                if (isNew)
+                {
+                    _statusMessage = $"✅ Student '{StudentModel.FirstName} {StudentModel.LastName}' saved!";
+                    await StopCamera();
+                    ResetFormStateOnly();
+                }
+                else
+                {
+                    _statusMessage = $"✅ Student '{StudentModel.FirstName} {StudentModel.LastName}' updated!";
+                }
+            }
+            else
+            {
+                _statusMessage = "❌ Save failed.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error saving student: " + ex);
+            _statusMessage = $"❌ Error: {ex.Message}";
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+
+    private void ResetFormStateOnly()
+    {
+        _photoDataUrls.Clear();
+        StudentModel = new StudentDto();
+        DateOfBirthHelper = DateTime.Today;
+    }
+
+    private async Task ResetForm()
+    {
+        await StopCamera();
+        ResetFormStateOnly();
+        _statusMessage = "Form reset.";
+    }
+
+    private string GetStatusClass() =>
+        _statusMessage?.StartsWith("✅") == true ? "alert alert-success" :
+        _statusMessage?.StartsWith("❌") == true ? "alert alert-danger" :
+        _statusMessage?.StartsWith("⚠") == true ? "alert alert-warning" :
+        "alert alert-info";
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_cameraRunning)
+            {
+                await StopCamera();
+            }
+        }
+        catch
+        {
+            // ignore on dispose
+        }
+    }
+
+}

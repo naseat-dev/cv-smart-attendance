@@ -1,0 +1,233 @@
+﻿@rendermode InteractiveServer
+@page "/students"
+@using SmartAttendance.Application.Dtos
+@using SmartAttendance.Application.Dtos.MasterData
+@using SmartAttendance.Application.Dtos.Student
+@using SmartAttendance.Application.Repositories.MasterData
+@using SmartAttendance.Application.Repositories.Student
+@inject IStudentRepository StudentRepository
+@inject IMasterDataRepository MasterDataRepository
+
+<h3 class="mb-3">Students</h3>
+
+<div class="card shadow-sm p-3">
+    <div class="row mb-2 align-items-center">
+        <div class="col-md-4 col-12 mb-2">
+            <input class="form-control" placeholder="Search by name or code..." @bind="Filter.SearchText" @bind:event="oninput"/>
+        </div>
+
+        <div class="col-md-4 col-12 mb-2">
+            <select class="form-select" @bind="Filter.ClassroomId">
+                <option value="">-- All Classrooms --</option>
+                @foreach (var c in Classrooms)
+                {
+                    <option value="@c.Id">@c.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-4 col-6 mb-2">
+            <button class="btn btn-primary me-2" @onclick="Search">Search</button>
+            <button class="btn btn-outline-secondary" @onclick="Reset">Reset</button>
+        </div>
+    </div>
+
+    @if (IsLoading)
+    {
+        <div class="text-center p-4">
+            <div class="spinner-border" role="status"></div>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert alert-danger">@ErrorMessage</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Code</th>
+                    <th>Full name</th>
+                    <th>Gender</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Date of birth</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                @if (Students.Count == 0)
+                {
+                    <tr>
+                        <td colspan="7" class="text-center">No students found.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var s in Students)
+                    {
+                        <tr>
+                            <td>@((CurrentPage - 1) * PageSize + Students.IndexOf(s) + 1)</td>
+                            <td>@s.Code</td>
+                            <td>@s.FirstName @s.LastName</td>
+                            <td>@s.Gender</td>
+                            <td>@s.Email</td>
+                            <td>@s.Phone</td>
+                            <td>@s.DateOfBirth.ToString("yyyy-MM-dd")</td>
+                            <td>
+                                <a class="btn btn-sm btn-primary" href="/student-register/@s.Id">
+                                    Edit
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- pagination -->
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <div>
+                Showing <strong>@DisplayFrom</strong> to <strong>@DisplayTo</strong> of <strong>@TotalCount</strong>
+                <select class="form-select" @bind="PageSize">
+                    @foreach (var s in _pageSizeOptions)
+                    {
+                        <option value="@s">@s</option>
+                    }
+                </select>
+            </div>
+
+            <nav>
+                <ul class="pagination mb-0">
+                    <li class="page-item @(CurrentPage == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(1)">« First</button>
+                    </li>
+                    <li class="page-item @(CurrentPage == 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="PrevPage">‹ Prev</button>
+                    </li>
+
+                    @foreach (var p in VisiblePageNumbers)
+                    {
+                        <li class="page-item @(p == CurrentPage ? "active" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(p)">@p</button>
+                        </li>
+                    }
+
+                    <li class="page-item @(CurrentPage == TotalPages ? "disabled" : "")">
+                        <button class="page-link" @onclick="NextPage">Next ›</button>
+                    </li>
+                    <li class="page-item @(CurrentPage == TotalPages ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(TotalPages)">Last »</button>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    }
+</div>
+
+@code {
+
+    private List<StudentReadDto> Students { get; set; } = new();
+    private bool IsLoading { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    private int CurrentPage { get; set; } = 1;
+    private int PageSize { get; set; } = 10;
+    private readonly int[] _pageSizeOptions = new[] { 5, 10, 20, 50 };
+    private int TotalPages { get; set; } = 1;
+    private int TotalCount { get; set; }
+    private StudentFilterDto Filter { get; set; } = new StudentFilterDto();
+    private List<ClassroomDto> Classrooms { get; set; } = new();
+    private int DisplayFrom => TotalCount == 0 ? 0 : (CurrentPage - 1) * PageSize + 1;
+    private int DisplayTo => Math.Min(CurrentPage * PageSize, TotalCount);
+
+    private IEnumerable<int> VisiblePageNumbers
+    {
+        get
+        {
+            const int window = 5;
+            var start = Math.Max(1, CurrentPage - window / 2);
+            var end = Math.Min(TotalPages, start + window - 1);
+            if (end - start + 1 < window)
+            {
+                start = Math.Max(1, end - window + 1);
+            }
+
+            return Enumerable.Range(start, Math.Max(0, end - start + 1));
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Classrooms = (await MasterDataRepository.GetAllClassroomsAsync()).ToList();
+        await LoadPageAsync(1);
+    }
+
+    private async Task Search()
+    {
+        CurrentPage = 1;
+        await LoadPageAsync(CurrentPage);
+    }
+
+    private async Task Reset()
+    {
+        Filter = new StudentFilterDto();
+        CurrentPage = 1;
+        PageSize = 5;
+        await LoadPageAsync(CurrentPage);
+    }
+
+    private async Task PrevPage()
+    {
+        if (CurrentPage > 1) await LoadPageAsync(CurrentPage - 1);
+    }
+
+    private async Task NextPage()
+    {
+        if (CurrentPage < TotalPages) await LoadPageAsync(CurrentPage + 1);
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (page < 1) page = 1;
+        if (page > TotalPages) page = TotalPages;
+        await LoadPageAsync(page);
+    }
+
+    private async Task LoadPageAsync(int page)
+    {
+        IsLoading = true;
+        ErrorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var paginationFilter = new PaginatedFilterDto
+            {
+                PageNumber = page,
+                PageSize = PageSize
+            };
+
+            var result = await StudentRepository.GetAllAsync(paginationFilter, Filter);
+            Students = result.Data?.ToList() ?? new List<StudentReadDto>();
+            TotalCount = result.TotalCount;
+            PageSize = result.PageSize > 0 ? result.PageSize : PageSize;
+            CurrentPage = result.CurrentPage > 0 ? result.CurrentPage : page;
+            TotalPages = (int)Math.Ceiling((double)TotalCount / PageSize);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Failed to load students. " + ex.Message;
+        }
+        finally
+        {
+            IsLoading = false;
+            StateHasChanged();
+        }
+    }
+
+}

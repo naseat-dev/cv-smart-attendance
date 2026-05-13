@@ -1,0 +1,14 @@
+﻿<div class="col-md-3">
+    <div class="card @CssClass mb-3">
+        <div class="card-body">
+            <h5 class="card-title">@Title</h5>
+            <h3>@Value</h3>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public int Value { get; set; }
+    [Parameter] public string CssClass { get; set; } = string.Empty;
+}

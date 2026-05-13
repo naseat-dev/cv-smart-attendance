@@ -1,0 +1,3 @@
+Add-Migration Initial -Context AppDbContext -Project SmartAttendance.Infrastructure -StartupProject SmartAttendance.Portal
+Update-Database -Migration Initial -Context AppDbContext -Project SmartAttendance.Infrastructure -StartupProject SmartAttendance.Portal
+Remove-Migration -Context AppDbContext -Project SmartAttendance.Infrastructure -StartupProject SmartAttendance.Portal
