@@ -66,8 +66,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="OpenCvSharp4" Version="4.8.1" />
-    <PackageReference Include="OpenCvSharp4.runtime.osx_arm64" Version="4.8.1" />
+    <PackageReference Include="OpenCvSharp4" Version="4.12.0.20250708" />
     <PackageReference Include="Telegram.Bot" Version="22.7.5" />
   </ItemGroup>
 

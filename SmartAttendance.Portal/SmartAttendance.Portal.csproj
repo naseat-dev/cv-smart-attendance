@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <RuntimeIdentifiers>osx-arm64;linux-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>
@@ -62,7 +63,10 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
-    <PackageReference Include="OpenCvSharp4.runtime.osx_arm64" Version="4.8.1" />
+    <PackageReference Include="OpenCvSharp4" Version="4.12.0.20250708" />
+
+<PackageReference Include="OpenCvSharp4.official.runtime.linux-x64" Version="4.13.0.20260427"
+                  Condition="'$(RuntimeIdentifier)' == 'linux-x64'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -80,6 +84,16 @@
     <Copy SourceFiles="@(MacNativeLibs)" DestinationFolder="$(OutputPath)../libs" SkipUnchangedFiles="true" />
 
     <Copy SourceFiles="$(OutputPath)runtimes/osx-arm64/native/libOpenCvSharpExtern.dylib" DestinationFiles="$(OutputPath)libOpenCvSharpExtern" SkipUnchangedFiles="true" Condition="Exists('$(OutputPath)runtimes/osx-arm64/native/libOpenCvSharpExtern.dylib')" />
+  </Target>
+
+  <Target Name="CopyLinuxNativeOpenCv" AfterTargets="Build;Publish">
+    <ItemGroup>
+      <LinuxNativeLibs Include="$(OutputPath)runtimes/linux-x64/native/*.so" />
+      <LinuxPublishNativeLibs Include="$(PublishDir)runtimes/linux-x64/native/*.so" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(LinuxNativeLibs)" DestinationFolder="$(OutputPath)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(LinuxPublishNativeLibs)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" Condition="'$(PublishDir)' != ''" />
   </Target>
 
 </Project>
